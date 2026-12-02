@@ -558,7 +558,7 @@ public class RattleBalls extends UserActor {
 
         double ad = getPlayerStat("attackDamage");
         double sd = getPlayerStat("spellDamage") * 0.5;
-        double damage = ad + sd;
+        double damage = (ad * 1.5d) + sd;
 
         a.addToDamageQueue(this, damage, counterAttackData, false);
 

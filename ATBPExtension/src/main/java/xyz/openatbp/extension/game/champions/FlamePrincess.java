@@ -19,14 +19,16 @@ import xyz.openatbp.extension.pathfinding.PathFinder;
 
 public class FlamePrincess extends UserActor {
 
-    private static final int PASSIVE_COOLDOWN = 10000;
+    private static final int PASSIVE_COOLDOWN = 18000;
 
     private static final int Q_GLOBAL_COOLDOWN = 250;
     private static final double Q_BURST_DMG_RATIO = 0.5;
     private static final int Q_BURST_RECTANGLE_LENGTH = 4;
     private static final int Q_BURST_RECTANGLE_WIDTH = 1;
 
-    public static final int W_POLY_DURATION = 3000;
+    public static final int W_POLY_DURATION = 2000;
+    private static final double W_DAMAGE_PER_SECOND = 10d;
+    private static final double W_DAMAGE_RATIO_PER_SECOND = 0.5d;
     private static final int W_CAST_DELAY = 1000;
 
     private static final int E_DASH_COOLDOWN = 350;
@@ -90,7 +92,11 @@ public class FlamePrincess extends UserActor {
                             handlePassive();
                             JsonNode spellData = this.parentExt.getAttackData("flame", "spell2");
 
-                            double damage = getSpellDamage(spellData, false) / 10d;
+                            double damage =
+                                    (W_DAMAGE_PER_SECOND
+                                                    + (getPlayerStat("spellDamage")
+                                                            * W_DAMAGE_RATIO_PER_SECOND))
+                                            / 10d;
                             affectedActor.addToDamageQueue(this, damage, spellData, true);
                         }
                     }
@@ -558,7 +564,7 @@ public class FlamePrincess extends UserActor {
             double burstDamage = damage * Q_BURST_DMG_RATIO;
 
             List<Actor> nearbyEnemies =
-                    Champion.getEnemyActorsInRadius(handler, team, location, 10f);
+                    Champion.getEnemyActorsInRadius(handler, team, hitPoint, 10f);
 
             for (Actor actor : nearbyEnemies) {
                 if (isNeitherTowerNorAlly(actor)

@@ -1485,12 +1485,31 @@ public class UserActor extends Actor {
 
     public int getSpellDamage(JsonNode attackData, boolean singleTarget) {
         try {
+            return getSpellDamage(
+                    attackData,
+                    singleTarget,
+                    attackData.get("damage").asDouble(),
+                    attackData.get("damageRatio").asDouble());
+        } catch (Exception e) {
+            e.printStackTrace();
+            return attackData.get("damage").asInt();
+        }
+    }
+
+    public int getSpellDamage(
+            JsonNode attackData, boolean singleTarget, double baseDamage, double damageRatio) {
+        try {
             int damage =
                     (int)
                             Math.round(
-                                    attackData.get("damage").asDouble()
-                                            + (this.getPlayerStat("spellDamage")
-                                                    * attackData.get("damageRatio").asDouble()));
+                                    baseDamage
+                                            + (this.getPlayerStat("spellDamage") * damageRatio)
+                                            + (attackData.has("attackDamageRatio")
+                                                    ? this.getPlayerStat("attackDamage")
+                                                            * attackData
+                                                                    .get("attackDamageRatio")
+                                                                    .asDouble()
+                                                    : 0));
             if (ChampionData.getJunkLevel(this, "junk_2_demonic_wishing_eye") > 0) {
                 double chance = this.getPlayerStat("criticalChance") / 100d;
                 if (!singleTarget) chance /= 2d;
@@ -1504,7 +1523,7 @@ public class UserActor extends Actor {
             return damage;
         } catch (Exception e) {
             e.printStackTrace();
-            return attackData.get("damage").asInt();
+            return (int) Math.round(baseDamage);
         }
     }
 

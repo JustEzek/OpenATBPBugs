@@ -19,17 +19,16 @@ import xyz.openatbp.extension.game.effects.ModifierType;
 import xyz.openatbp.extension.pathfinding.PathFinder;
 
 public class CinnamonBun extends UserActor {
-    private static final float PASSIVE_HEAL_PERCENT = 0.075f;
+    private static final float PASSIVE_HEAL_PERCENT = 0.1f;
     private static final float Q_OFFSET_DISTANCE = 1f;
     private static final float Q_SPELL_RANGE = 3f;
     private static final float W_OFFSET_DISTANCE = 0.75f;
     private static final float W_SPELL_RANGE = 7f;
     private static final int W_DURATION = 5000;
     private static final float W_SLOW_PERCENT = 0.2f;
-    private static final int W_SLOW_DURATION = 1000;
+    private static final int W_SLOW_DURATION = 2000;
     private static final int E_DURATION = 4500;
     private static final int E_TICK_DELAY = 500;
-    private static final float E_SPEED_BUFF_PERCENT = 0.1f;
     public static final float W_DASH_SPEED = 15f;
     public static final double E_SMALL_RING_DAMAGE_RATIO = 1.25;
 
@@ -53,27 +52,25 @@ public class CinnamonBun extends UserActor {
         if (ultUses == 1
                 && ultPoint != null
                 && location.distance(ultPoint) <= 2
-                && !effectManager.hasEffect(id + "_cb_e_speed")) {
-            addESpeed();
+                && !hasECombatBuff()) {
+            addECombatBuff();
         }
 
         if (ultUses == 1
                 && ultPoint != null
                 && location.distance(ultPoint) > 2
-                && effectManager.hasEffect(id + "_cb_e_speed")) {
-            removeESpeed();
+                && hasECombatBuff()) {
+            removeECombatBuff();
         }
 
         if (ultUses > 1
                 && ultPoint2 == null
                 && ultPoint != null
                 && location.distance(ultPoint) <= 4
-                && !effectManager.hasEffect(id + "_cb_e_speed")) {
-            addESpeed();
-        } else if (effectManager.hasEffect(id + "_cb_e_speed")
-                && ultPoint != null
-                && location.distance(ultPoint) > 4) {
-            effectManager.removeAllEffectsById(id + "_cb_e_speed");
+                && !hasECombatBuff()) {
+            addECombatBuff();
+        } else if (hasECombatBuff() && ultPoint != null && location.distance(ultPoint) > 4) {
+            removeECombatBuff();
         }
 
         if (ultUses > 1 && ultPoint2 != null && ultPoint != null) {
@@ -85,10 +82,10 @@ public class CinnamonBun extends UserActor {
                 }
             }
 
-            if (insideUltRing && !effectManager.hasEffect(id + "_cb_e_speed")) {
-                addESpeed();
-            } else if (!insideUltRing && effectManager.hasEffect(id + "_cb_e_speed")) {
-                effectManager.removeAllEffectsById(id + "_cb_e_speed ult uses 2");
+            if (insideUltRing && !hasECombatBuff()) {
+                addECombatBuff();
+            } else if (!insideUltRing && hasECombatBuff()) {
+                removeECombatBuff();
             }
         }
 
@@ -232,18 +229,30 @@ public class CinnamonBun extends UserActor {
         }
     }
 
-    private void removeESpeed() {
-        effectManager.removeAllEffectsById(id + "_cb_e_speed");
-    }
-
-    private void addESpeed() {
+    private void addECombatBuff() {
         effectManager.addEffect(
-                id + "_cb_e_speed",
-                "speed",
-                E_SPEED_BUFF_PERCENT,
+                id + "_cb_e_damage",
+                "attackDamage",
+                0.2,
                 ModifierType.MULTIPLICATIVE,
                 ModifierIntent.BUFF,
                 E_DURATION);
+        effectManager.addEffect(
+                id + "_cb_e_attack_speed",
+                "attackSpeed",
+                0.2,
+                ModifierType.MULTIPLICATIVE,
+                ModifierIntent.BUFF,
+                E_DURATION);
+    }
+
+    private boolean hasECombatBuff() {
+        return effectManager.hasEffect(id + "_cb_e_damage");
+    }
+
+    private void removeECombatBuff() {
+        effectManager.removeAllEffectsById(id + "_cb_e_damage");
+        effectManager.removeAllEffectsById(id + "_cb_e_attack_speed");
     }
 
     @Override

@@ -59,7 +59,7 @@ public class Billy extends UserActor {
                 List<Actor> enemies =
                         Champion.getEnemyActorsInRadius(rh, team, eLocation, E_RADIUS);
                 JsonNode spellData = this.parentExt.getAttackData(avatar, "spell3");
-                float damage = getSpellDamage(spellData, false) / 5f;
+                float damage = getSpellDamage(spellData, false, 340, 0.5) / 5f;
 
                 for (Actor a : enemies) {
                     if (a.getActorType() != ActorType.TOWER) {

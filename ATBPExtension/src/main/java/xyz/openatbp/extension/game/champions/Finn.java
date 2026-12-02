@@ -21,15 +21,15 @@ import xyz.openatbp.extension.pathfinding.PathFinder;
 public class Finn extends UserActor {
     public static final int PASSIVE_DURATION = 5000;
     public static final float Q_ATTACK_SPEED_PERCENT = 0.2f;
-    public static final float Q_ARMOR_PERCENT = 0.15f;
     public static final float Q_SPEED_PERCENT = 0.1f;
     public static final int Q_ATTACKSPEED_DURATION = 3000;
-    public static final int Q_ARMOR_DURATION = 3000;
     public static final int Q_SPEED_DURATION = 3000;
     public static final float W_OFFSET_DISTANCE = 1.25f;
     public static final int E_DURATION = 5000;
     public static final int E_ROOT_DURATION = 2000;
     public static final int E_SELF_CRIPPLE_DURATION = 1200;
+    private static final float E_RING_ATTACK_SPEED_PERCENT = 0.2f;
+    private static final float E_RING_SPEED_PERCENT = 0.1f;
 
     private int furyStacks = 0;
     private Actor furyTarget = null;
@@ -60,10 +60,12 @@ public class Finn extends UserActor {
                     && finnUltRing.contains(this.getLocation())
                     && !ringBoostApplied) {
                 ringBoostApplied = true;
+                addRingBoost();
             } else if (finnUltRing != null
                     && !finnUltRing.contains(this.getLocation())
                     && ringBoostApplied) {
                 ringBoostApplied = false;
+                removeRingBoost();
             }
         }
 
@@ -134,18 +136,22 @@ public class Finn extends UserActor {
             this.wallsActivated = new boolean[] {false, false, false, false};
             this.ultActivated = false;
             this.finnUltRing = null;
+            ringBoostApplied = false;
+            removeRingBoost();
         }
 
-        if (furyStacks > 0) {
+        if (furyStacks > 0 && furyTarget != null) {
             if (System.currentTimeMillis() - passiveStart >= PASSIVE_DURATION) {
                 ExtensionCommands.removeFx(
-                        parentExt, room, furyTarget.getId() + "_mark" + furyStacks);
+                        parentExt, room, furyTarget.getId() + "_mark" + displayedFuryStacks());
                 furyStacks = 0;
+                furyTarget = null;
             }
-            if (furyTarget.getHealth() <= 0) {
+            if (furyTarget != null && furyTarget.getHealth() <= 0) {
                 ExtensionCommands.removeFx(
-                        parentExt, room, furyTarget.getId() + "_mark" + furyStacks);
+                        parentExt, room, furyTarget.getId() + "_mark" + displayedFuryStacks());
                 furyStacks = 0;
+                furyTarget = null;
             }
         }
     }
@@ -188,8 +194,10 @@ public class Finn extends UserActor {
     public void die(Actor a) {
         super.die(a);
         if (this.furyTarget != null)
-            ExtensionCommands.removeFx(parentExt, room, furyTarget.getId() + "_mark" + furyStacks);
+            ExtensionCommands.removeFx(
+                    parentExt, room, furyTarget.getId() + "_mark" + displayedFuryStacks());
         furyStacks = 0;
+        furyTarget = null;
         if (qActive) {
             RoomHandler handler = parentExt.getRoomHandler(room.getName());
             for (Actor actor : Champion.getActorsInRadius(handler, this.location, 2f)) {
@@ -260,13 +268,6 @@ public class Finn extends UserActor {
                             ModifierType.MULTIPLICATIVE,
                             ModifierIntent.BUFF,
                             Q_SPEED_DURATION);
-                    effectManager.addEffect(
-                            id + "_finn_q_armor",
-                            "armor",
-                            Q_ARMOR_PERCENT,
-                            ModifierType.MULTIPLICATIVE,
-                            ModifierIntent.BUFF,
-                            Q_ARMOR_DURATION);
                     effectManager.addEffect(
                             id + "_finn_q_attack_speed",
                             "attackSpeed",
@@ -496,7 +497,7 @@ public class Finn extends UserActor {
     }
 
     private void handleWCD() {
-        int cd = ChampionData.getBaseAbilityCooldown(this, 1);
+        int cd = ChampionData.getBaseAbilityCooldown(this, 2);
         int finalCD = getReducedCooldown(cd) - wDuration;
         Runnable allowUse = () -> canCast[1] = true;
         scheduleTask(allowUse, finalCD);
@@ -505,104 +506,109 @@ public class Finn extends UserActor {
     protected double handlePassive(Actor target, double damage) {
         if (furyTarget != null) {
             if (furyTarget.getId().equalsIgnoreCase(target.getId())) {
-                damage *= (1 + (0.2 * furyStacks));
-                if (furyStacks < 3) {
-                    if (furyStacks > 0)
-                        ExtensionCommands.removeFx(
-                                parentExt, room, target.getId() + "_mark" + furyStacks);
-                    furyStacks++;
-                    ExtensionCommands.createActorFX(
-                            parentExt,
-                            room,
-                            target.getId(),
-                            "fx_mark" + furyStacks,
-                            1000 * 15 * 60,
-                            target.getId() + "_mark" + furyStacks,
-                            true,
-                            "",
-                            true,
-                            false,
-                            target.getTeam());
-                } else {
-                    furyStacks = 0;
-                    ExtensionCommands.removeFx(parentExt, room, target.getId() + "_mark3");
-                    ExtensionCommands.createActorFX(
-                            parentExt,
-                            room,
-                            target.getId(),
-                            "fx_mark4",
-                            500,
-                            target.getId() + "_mark4",
-                            true,
-                            "",
-                            true,
-                            false,
-                            target.getTeam());
-                    if (this.qActive) {
-                        RoomHandler handler = parentExt.getRoomHandler(room.getName());
-                        for (Actor actor : Champion.getActorsInRadius(handler, this.location, 2f)) {
-                            if (isNeitherStructureNorAlly(actor) && actor.isNotLeaping()) {
-                                JsonNode spellData = parentExt.getAttackData("finn", "spell1");
-
-                                double dmg = getSpellDamage(spellData, true);
-                                actor.addToDamageQueue(Finn.this, dmg, spellData, false);
-                            }
-                        }
-                        this.qActive = false;
-                        ExtensionCommands.removeFx(this.parentExt, this.room, this.id + "_shield");
-                        String shatterFX = SkinData.getFinnQShatterFX(avatar);
-                        String shatterSFX = SkinData.getFinnQShatterSFX(avatar);
-                        ExtensionCommands.playSound(
-                                this.parentExt, this.room, this.id, shatterSFX, this.location);
-                        ExtensionCommands.createActorFX(
-                                this.parentExt,
-                                this.room,
-                                this.id,
-                                shatterFX,
-                                1000,
-                                this.id + "_qShatter",
-                                true,
-                                "",
-                                true,
-                                false,
-                                this.team);
-                    }
-                }
+                damage *= (1 + (0.1 * furyStacks));
+                ExtensionCommands.removeFx(
+                        parentExt, room, target.getId() + "_mark" + displayedFuryStacks());
+                furyStacks++;
+                showFuryStacks(target);
+                if (this.qActive && furyStacks >= 3) triggerQExplosion();
             } else {
                 ExtensionCommands.removeFx(
-                        parentExt, room, furyTarget.getId() + "_mark" + furyStacks);
-                ExtensionCommands.createActorFX(
-                        this.parentExt,
-                        this.room,
-                        target.getId(),
-                        "fx_mark1",
-                        1000 * 15 * 60,
-                        target.getId() + "_mark1",
-                        true,
-                        "",
-                        true,
-                        false,
-                        target.getTeam());
+                        parentExt, room, furyTarget.getId() + "_mark" + displayedFuryStacks());
                 furyTarget = target;
                 furyStacks = 1;
+                showFuryStacks(target);
             }
         } else {
-            ExtensionCommands.createActorFX(
-                    this.parentExt,
-                    this.room,
-                    target.getId(),
-                    "fx_mark1",
-                    1000 * 15 * 60,
-                    target.getId() + "_mark1",
-                    true,
-                    "",
-                    true,
-                    false,
-                    target.getTeam());
             furyTarget = target;
             furyStacks = 1;
+            showFuryStacks(target);
         }
         return damage;
+    }
+
+    private int displayedFuryStacks() {
+        return Math.min(furyStacks, 3);
+    }
+
+    private void showFuryStacks(Actor target) {
+        int displayedStacks = displayedFuryStacks();
+        ExtensionCommands.createActorFX(
+                parentExt,
+                room,
+                target.getId(),
+                "fx_mark" + displayedStacks,
+                1000 * 15 * 60,
+                target.getId() + "_mark" + displayedStacks,
+                true,
+                "",
+                true,
+                false,
+                target.getTeam());
+    }
+
+    private void triggerQExplosion() {
+        RoomHandler handler = parentExt.getRoomHandler(room.getName());
+        for (Actor actor : Champion.getActorsInRadius(handler, location, 2f)) {
+            if (isNeitherStructureNorAlly(actor) && actor.isNotLeaping()) {
+                JsonNode spellData = parentExt.getAttackData("finn", "spell1");
+                double damage = getSpellDamage(spellData, true);
+                actor.addToDamageQueue(Finn.this, damage, spellData, false);
+            }
+        }
+        qActive = false;
+        ExtensionCommands.removeFx(parentExt, room, id + "_shield");
+        String shatterFX = SkinData.getFinnQShatterFX(avatar);
+        String shatterSFX = SkinData.getFinnQShatterSFX(avatar);
+        ExtensionCommands.playSound(parentExt, room, id, shatterSFX, location);
+        ExtensionCommands.createActorFX(
+                parentExt,
+                room,
+                id,
+                shatterFX,
+                1000,
+                id + "_qShatter",
+                true,
+                "",
+                true,
+                false,
+                team);
+        ExtensionCommands.createActorFX(
+                parentExt,
+                room,
+                furyTarget.getId(),
+                "fx_mark4",
+                500,
+                furyTarget.getId() + "_mark4",
+                true,
+                "",
+                true,
+                false,
+                furyTarget.getTeam());
+        Actor markedTarget = furyTarget;
+        scheduleTask(() -> showFuryStacks(markedTarget), 500);
+    }
+
+    private void addRingBoost() {
+        effectManager.addEffect(
+                id + "_finn_e_ring_speed",
+                "speed",
+                E_RING_SPEED_PERCENT,
+                ModifierType.MULTIPLICATIVE,
+                ModifierIntent.BUFF,
+                E_DURATION);
+        effectManager.addEffect(
+                id + "_finn_e_ring_attack_speed",
+                "attackSpeed",
+                E_RING_ATTACK_SPEED_PERCENT,
+                ModifierType.MULTIPLICATIVE,
+                ModifierIntent.BUFF,
+                E_DURATION);
+    }
+
+    private void removeRingBoost() {
+        effectManager.removeAllEffectsById(id + "_finn_e_ring_speed");
+        effectManager.removeAllEffectsById(id + "_finn_e_ring_attack_speed");
     }
 
     private FinnAbilityRunnable abilityRunnable(

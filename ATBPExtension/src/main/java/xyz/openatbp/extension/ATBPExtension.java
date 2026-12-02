@@ -145,6 +145,7 @@ public class ATBPExtension extends SFSExtension {
                 }
             }
         }
+        ChampionBalanceChanges.apply(actorDefinitions);
     }
 
     private void loadItems() throws IOException {
